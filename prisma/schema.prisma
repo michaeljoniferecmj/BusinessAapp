@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Auth ────────────────────────────────────────────────────────────────────
+
+model User {
+  id             String    @id @default(cuid())
+  name           String
+  email          String    @unique
+  passwordHash   String
+  role           String    @default("user") // admin, manager, user
+  avatarUrl      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  invoices       Invoice[]
+  payrollRuns    PayrollRun[]
+}
+
+// ─── Billing ─────────────────────────────────────────────────────────────────
+
+model Customer {
+  id          String    @id @default(cuid())
+  name        String
+  email       String    @unique
+  phone       String?
+  address     String?
+  city        String?
+  state       String?
+  zipCode     String?
+  country     String    @default("US")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  invoices    Invoice[]
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
+  customerId    String
+  userId        String
+  status        String        @default("draft") // draft, sent, paid, overdue, cancelled
+  issueDate     DateTime      @default(now())
+  dueDate       DateTime
+  subtotal      Float         @default(0)
+  taxRate       Float         @default(0)
+  taxAmount     Float         @default(0)
+  total         Float         @default(0)
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  customer      Customer      @relation(fields: [customerId], references: [id])
+  user          User          @relation(fields: [userId], references: [id])
+  items         InvoiceItem[]
+}
+
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  description String
+  quantity    Float
+  unitPrice   Float
+  total       Float
+  createdAt   DateTime @default(now())
+
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+// ─── Inventory ───────────────────────────────────────────────────────────────
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  products    Product[]
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  name        String
+  sku         String    @unique
+  description String?
+  categoryId  String?
+  unitPrice   Float
+  costPrice   Float     @default(0)
+  quantity    Int       @default(0)
+  reorderLevel Int      @default(10)
+  unit        String    @default("pcs")
+  status      String    @default("active") // active, inactive, discontinued
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  category    Category? @relation(fields: [categoryId], references: [id])
+  stockMovements StockMovement[]
+}
+
+model StockMovement {
+  id          String   @id @default(cuid())
+  productId   String
+  type        String   // in, out, adjustment
+  quantity    Int
+  reference   String?
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  product     Product  @relation(fields: [productId], references: [id])
+}
+
+// ─── Payroll ─────────────────────────────────────────────────────────────────
+
+model Employee {
+  id            String    @id @default(cuid())
+  employeeId    String    @unique
+  firstName     String
+  lastName      String
+  email         String    @unique
+  phone         String?
+  department    String
+  position      String
+  baseSalary    Float
+  payFrequency  String    @default("monthly")
+  taxRate       Float     @default(0.2)
+  startDate     DateTime
+  endDate       DateTime?
+  status        String    @default("active") // active, inactive, terminated
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  payslips      Payslip[]
+}
+
+model PayrollRun {
+  id          String    @id @default(cuid())
+  runNumber   String    @unique
+  periodStart DateTime
+  periodEnd   DateTime
+  status      String    @default("draft")
+  totalGross  Float     @default(0)
+  totalTax    Float     @default(0)
+  totalNet    Float     @default(0)
+  employeeCount Int     @default(0)
+  notes       String?
+  processedBy String?
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user        User?     @relation(fields: [processedBy], references: [id])
+  payslips    Payslip[]
+}
+
+model Payslip {
+  id            String     @id @default(cuid())
+  payrollRunId  String
+  employeeId    String
+  grossPay      Float
+  taxDeduction  Float
+  otherDeductions Float   @default(0)
+  netPay        Float
+  hoursWorked   Float?
+  overtime      Float     @default(0)
+  bonus         Float     @default(0)
+  notes         String?
+  createdAt     DateTime  @default(now())
+
+  payrollRun    PayrollRun @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employee      Employee   @relation(fields: [employeeId], references: [id])
+}
